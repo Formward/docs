@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { JSDOM, VirtualConsole } from 'jsdom'
 
 const origin = 'https://formward.eu'
-const docsPath = /^\/docs(?:\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$/
+const docsPath = /^\/docs(?:\/(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$/
 const block = value => value.trim() ? '\n\n' + value.trim() + '\n\n' : ''
 
 function destination(href, base) {
+  if (['mailto:privacy@formward.eu', 'mailto:support@formward.eu'].includes(href)) return href
   assert(href && /^(?:\/(?!\/)|https:\/\/|#)/.test(href), 'Expected a public link')
   assert(!/[\s\\`<>{}()[\]]|%(?![\da-f]{2})/i.test(href), 'Malformed link')
   assert(URL.canParse(href, base), 'Malformed link')
@@ -79,6 +80,41 @@ function cleanArticle(article) {
   }
 }
 
+function navigation(shell, current) {
+  const sidebars = shell.querySelectorAll(':scope > aside.docs-navigation')
+  assert(sidebars.length === 1, 'Expected one documentation sidebar')
+  const sidebar = sidebars[0]
+
+  function menu(selector) {
+    const menus = sidebar.querySelectorAll(selector)
+    assert(menus.length === 1, 'Missing or duplicate documentation menu')
+    const nav = menus[0]
+    const links = [...nav.querySelectorAll(':scope > ul > li > a[href]')]
+    assert(links.length === nav.querySelectorAll('a').length, 'Unexpected documentation menu structure')
+    const active = links.filter(link => link.hasAttribute('aria-current'))
+    assert(active.length === 1 && active[0].getAttribute('aria-current') === 'page' &&
+      active[0].getAttribute('href') === current, 'Unexpected active documentation page')
+
+    const paths = new Set()
+    for (const link of links) {
+      for (let el = link; el !== shell; el = el.parentElement) visible(el)
+      // The public menu uses decorative SVGs followed by a plain label.
+      for (const icon of link.querySelectorAll('svg[aria-hidden="true"]')) icon.remove()
+      assert(link.textContent.trim() && !link.children.length, 'Expected a visible menu label')
+      const path = link.getAttribute('href')
+      if (path === '/compliance') continue
+      assert(docsPath.test(path) && !paths.has(path), 'Invalid or duplicate documentation path')
+      paths.add(path)
+    }
+    return [...paths]
+  }
+
+  const desktop = menu(':scope > nav.docs-desktop-nav[aria-label="Documentation"]')
+  const mobile = menu(':scope > details.docs-mobile-nav > nav[aria-label="Documentation"]')
+  assert(desktop.join('\n') === mobile.join('\n'), 'Documentation menus disagree')
+  return desktop
+}
+
 function extract(document, url) {
   const shells = document.querySelectorAll('.docs-shell')
   const articles = document.querySelectorAll('article.docs-content')
@@ -91,14 +127,7 @@ function extract(document, url) {
   assert(shells.length === 1 && articles.length === 1 && shells[0].contains(articles[0]),
     'Expected one documentation article')
   const article = articles[0]
-  const pages = new Set()
-  for (const link of shells[0].querySelectorAll('nav a[href^="/docs"]')) {
-    if (article.contains(link)) continue
-    const path = link.getAttribute('href')
-    assert(docsPath.test(path), 'Unexpected documentation path')
-    pages.add(path)
-  }
-  assert(pages.has(url.slice(origin.length)), 'Page missing from documentation navigation')
+  const pages = navigation(shells[0], url.slice(origin.length))
 
   const exampleCount = article.querySelectorAll('pre').length
   cleanArticle(article)
@@ -173,7 +202,7 @@ function extract(document, url) {
   const mdx = '---\ntitle: ' + JSON.stringify(title) + '\ndescription: ' + JSON.stringify(summary) +
     '\n---\n\n' + body + '\n\n[View this page on Formward](' + url + ')\n'
   assert(!/[\x00-\x08\x0b-\x1f\u202a-\u202e\u2066-\u2069\ufffd]/.test(mdx), 'Unexpected control character')
-  return { mdx, title, pages: [...pages].sort() }
+  return { mdx, title, pages }
 }
 
 export function convertArticle(html, url) {

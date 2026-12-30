@@ -2,6 +2,7 @@
 
 The [Formward documentation](https://formward.eu/docs) explains how to collect submissions, upload files and connect your forms to other services. Start with the [quickstart](https://formward.eu/docs) or use the references below.
 
+<!-- guides:start -->
 ## Getting started
 
 - [Quickstart](index.mdx)
@@ -30,13 +31,16 @@ The [Formward documentation](https://formward.eu/docs) explains how to collect s
 
 - [AI agents (MCP)](agents.mdx)
 - [AI features](ai.mdx)
+<!-- guides:end -->
 
 ## Source
 
 The source of truth is [formward.eu/docs](https://formward.eu/docs). Edit the guides on the website. Changes made directly to the mirrored MDX files may be overwritten.
 
-[Sync public documentation](https://github.com/Formward/docs/actions/workflows/sync.yml) checks for a successful website release every 15 minutes. GitHub may delay scheduled runs. The workflow reads the listed guides anonymously, validates the entire set and commits only changed MDX files together. It has no access to the application repository. If a guide is missing or the release changes mid-run, the workflow stops and retries on a later check.
+After a successful website release, [Sync public documentation](https://github.com/Formward/docs/actions/workflows/sync.yml) reads the published guides anonymously. A daily check catches missed notifications. The workflow has no access to the application repository.
 
-For a new, renamed or removed guide, review the page list in [docs.json](docs.json) and update the corresponding MDX files and links here in one pull request. The sync never adds or deletes paths automatically.
+Add a new guide to the public documentation menu. The sync checks that the desktop and mobile menus agree on every page, then updates the MDX files, [Docs7 navigation](docs.json) and this index in one commit. New guides appear under **Additional guides**. You can move them into an existing group in `docs.json`.
+
+The sync stops if a listed page disappears or the release changes during collection. Review removals and renames in a pull request. The automation never deletes files.
 
 To preview changes, choose **Run workflow** on `main` and leave **Publish changed pages from the verified release** unchecked. Check it to retry a verified release manually.

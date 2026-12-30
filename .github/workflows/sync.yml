@@ -1,7 +1,8 @@
 name: Sync public documentation
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    # Recovery for interrupted release notifications.
+    - cron: '37 3 * * *'
   workflow_dispatch:
     inputs:
       publish:
@@ -12,6 +13,7 @@ on:
     paths:
       - '.github/**'
       - 'docs.json'
+      - 'README.md'
       - '*.mdx'
 
 permissions:
@@ -27,7 +29,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       release: ${{ steps.check.outputs.release }}
-      key: ${{ steps.check.outputs.key }}
       snapshot: ${{ steps.snapshot.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,24 +44,12 @@ jobs:
         run: |
           release=$(node .github/sync/site.mjs)
           echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "key=verified-$GITHUB_SHA-$release" >> "$GITHUB_OUTPUT"
-      - name: Skip releases that have already synced
-        if: github.event_name == 'schedule' && steps.check.outputs.release != ''
-        id: seen
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: docs.json
-          key: ${{ steps.check.outputs.key }}
-          lookup-only: true
-      - id: plan
-        run: |
-          echo "run=${{ steps.check.outcome == 'skipped' || (steps.check.outputs.release != '' && steps.seen.outputs.cache-hit != 'true') }}" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.plan.outputs.run == 'true'
+        if: steps.check.outcome == 'skipped' || steps.check.outputs.release != ''
         with:
           version: 10.28.2
       - name: Test the converter and check all published pages
-        if: steps.plan.outputs.run == 'true'
+        if: steps.check.outcome == 'skipped' || steps.check.outputs.release != ''
         working-directory: .github/sync
         env:
           RELEASE: ${{ steps.check.outputs.release }}
@@ -75,7 +64,7 @@ jobs:
           fi
       - name: Pass only validated documentation to the publisher
         id: snapshot
-        if: steps.plan.outputs.run == 'true' && steps.check.outputs.release != ''
+        if: steps.check.outputs.release != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-docs
@@ -105,14 +94,8 @@ jobs:
         with:
           name: public-docs
           path: ${{ runner.temp }}/public-docs
-      - name: Commit only changed MDX files in this repository
+      - name: Commit changed guides and navigation together
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ needs.collect.outputs.release }}
         run: node .github/sync/publish.mjs
-      - name: Remember this successful release
-        if: github.event_name == 'schedule'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: docs.json
-          key: ${{ needs.collect.outputs.key }}
