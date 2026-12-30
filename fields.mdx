@@ -1,0 +1,67 @@
+---
+title: "Special fields"
+description: "Formward's special hidden form fields: _redirect, _subject, _replyto, and the _gotcha honeypot. How each controls redirects, email, and spam filtering."
+---
+
+Any form field whose name starts with an underscore is treated as a control field by Formward. These fields are *not* shown as submission data in your dashboard or in the notification email. Some, such as `_subject` and `_replyto`, are kept with the stored submission because delivery reads them. All of them are optional.
+
+## `_redirect`
+
+After a successful classic (non-AJAX) form submission, Formward redirects the browser to this URL. To prevent open-redirect attacks, the value is validated before use:
+
+- A **relative path** (starting with a single `/`, e.g. `/thank-you`) is always accepted. Protocol-relative values like `//example.com` are rejected.
+- An **absolute URL** is accepted only if its origin exactly matches one of the **allowed origins**configured on your form. Any other absolute URL is rejected and the redirect falls back to the form's configured redirect URL, then to the default `/thanks`.
+
+```html
+<input type="hidden" name="_redirect" value="/thank-you" />
+```
+
+## `_subject`
+
+Sets the subject line of the notification email sent to the form owner. If omitted, the subject defaults to `New submission to <form name>`.
+
+```html
+<input type="hidden" name="_subject" value="New contact form message" />
+```
+
+## `_replyto` / `_reply_to`
+
+Overrides the `Reply-To` header on the notification email. Without it, Formward uses a field named `email`, so most forms need no extra field and you can hit Reply in your email client to respond directly to the person who submitted the form. Both spellings are accepted, and an invalid address is ignored (the email then has no Reply-To).
+
+```html
+<!-- A field named email sets Reply-To by itself -->
+<input type="email" name="email" />
+
+<!-- To override it, for example when the form has several email fields,
+     name the one that should receive replies _replyto -->
+<input type="email" name="_replyto" />
+```
+
+If your email field is called something else, either rename it to `email` or add `_replyto`.
+
+## `_gotcha`
+
+A honeypot field. It must be present in the form HTML but invisible to real users: hide it with CSS (not `display:none`, which some bots detect). When Formward receives a submission where `_gotcha` contains any non-whitespace text, it silently marks the submission as spam and returns a success response to the client. The submission is stored with `status: spam` and is never forwarded to your notification email.
+
+```html
+<input
+  type="text"
+  name="_gotcha"
+  style="position:absolute;left:-9999px;opacity:0"
+  tabindex="-1"
+  autocomplete="off"
+/>
+```
+
+Using `position:absolute` with an off-screen position is more reliable than `visibility:hidden` across assistive technologies.
+
+## Summary table
+
+| Field | Effect | Fallback |
+| --- | --- | --- |
+| \_redirect | Post-submit redirect URL (relative or allowed-origin absolute) | Formward redirect URL → `/thanks` |
+| \_subject | Email subject line | `New submission to <name>` |
+| \_replyto / \_reply\_to | Overrides the Reply-To header on the notification email | A field named `email`, otherwise none |
+| \_gotcha | Honeypot - non-empty value marks submission as spam silently | - |
+
+[View this page on Formward](https://formward.eu/docs/fields)

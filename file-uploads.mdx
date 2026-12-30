@@ -1,0 +1,83 @@
+---
+title: "File uploads"
+description: "Add a file input to your HTML form to receive attachments with each submission. File uploads are available on every plan."
+---
+
+File uploads are available on the **Free** plan and above: add a `<input type="file">` with a `name` to your form and submit it as `multipart/form-data`, and each uploaded file is stored securely and listed on the submission in your dashboard, where you can download it.
+
+## Add a file field
+
+Set the form's `enctype` to `multipart/form-data` so the browser sends the file bytes, and give each file input a `name`. Use `multiple` to allow several files in one field.
+
+```html
+<form
+  action="https://forms.formward.eu/f/<formId>"
+  method="POST"
+  accept-charset="UTF-8"
+  enctype="multipart/form-data"
+>
+  <label>
+    Your CV
+    <input type="file" name="cv" />
+  </label>
+
+  <label>
+    Attachments
+    <input type="file" name="attachments" multiple />
+  </label>
+
+  <button type="submit">Send</button>
+</form>
+```
+
+Seeing a filename but no attachment? [Try a broken file upload](https://formward.eu/tools/html-form-tester#upload-example) and compare the two example requests.
+
+## Limits
+
+File uploads are available on every plan.
+
+| Plan | Files / submission | Per file | Per submission | Stored total |
+| --- | --- | --- | --- | --- |
+| Free | 1 | 25 MB | 25 MB | 250 MB per plan |
+| Personal | 3 | 100 MB | 250 MB | 5 GB per plan |
+| Professional | 5 | 500 MB | 1 GB | 50 GB per plan |
+| Business | 10 | 1 GB | 2 GB | 250 GB per plan |
+
+- All workspaces you own share your plan’s file storage. You can set a cap for each workspace. A cap reserves no space. Without one, a workspace can use all remaining storage. Permanently deleting submissions frees the space used by their attachments.
+- Files are scoped to the submission, and members of the organization that owns the form can download them through an authenticated dashboard link.
+- PNG, JPEG, GIF and WebP images are shown as thumbnails in the dashboard (unless the field is marked sensitive), with a content policy that runs no script. Every other file is always served as a download, never opened as a page.
+- Uploaded files are scanned for viruses with ClamAV on Formward's own servers. A file that is flagged is deleted, and the submission shows it as removed by the virus scan. A file the scanner cannot check (password protected or too large) stays available and is marked as not scanned.
+
+A plain HTML form accepts up to 25 MB per file and 125 MB per submission, within your plan limits. For larger uploads, enable captcha and use an upload ticket. Respondent portal forms accept up to 10 MB per submission.
+
+When captcha is enabled, hosted forms and Formbutton embeds with `data-file-field="attachments"` verify the challenge before sending any attachments.
+
+When direct upload is configured, hosted forms and Formbutton can send files larger than 110 MB straight to object storage with an upload ticket. Custom HTML forms need JavaScript for this step.
+
+## Allowed file types
+
+Formward accepts the formats listed below, plus HEIC/HEIF, AVIF, TIFF, BMP, RTF and common video and audio formats. Anything else (including executables, scripts, archives, and HTML) is rejected with a `415`.
+
+- Images: `image/jpeg`, `image/png`, `image/gif`, `image/webp`
+- Documents: `application/pdf`, `text/plain`, `text/csv`, `application/csv`
+- Microsoft Office: `.doc`/`.docx`, `.xls`/`.xlsx`, `.ppt`/`.pptx`
+- OpenDocument: `.odt`, `.ods`, `.odp`
+
+## Upload errors
+
+When an upload violates a limit, the endpoint rejects the whole submission with one of these status codes (JSON body in [AJAX mode](https://formward.eu/docs/ajax), otherwise a minimal HTML error page). See [Responses &amp; redirects](https://formward.eu/docs/responses) for the full table.
+
+| Code | When | Body (AJAX) |
+| --- | --- | --- |
+| 400 | More files than the plan allows, or uploads not available on this server | &#123; ok: false, error: "too many files" &#125; |
+| 413 | A file or submission exceeds its size limit, or the upload would exceed the shared storage limit or a workspace cap | &#123; ok: false, error: "file too large" &#125; |
+| 415 | A file's type is not in the allowed list | &#123; ok: false, error: "file type not allowed: &lt;mime&gt;" &#125; |
+| 403 | Uploads disabled on this form | &#123; ok: false, error: "file uploads are disabled for this form" &#125; |
+
+On success, the AJAX response includes a `files` count of how many attachments were stored, e.g. `{ ok: true, id: "...", files: 2 }`.
+
+## Viewing uploads
+
+Open any submission under the form's **Submissions** tab. Files appear in an **Attachments** section with their size and type, each with a download link. Non-file fields behave exactly as described in [Special fields](https://formward.eu/docs/fields).
+
+[View this page on Formward](https://formward.eu/docs/file-uploads)

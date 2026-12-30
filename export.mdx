@@ -1,0 +1,61 @@
+---
+title: "Export your data"
+description: "How to take submissions, files and account records out of Formward in open formats (JSON, CSV, XLSX, ZIP), and what each export path leaves out."
+---
+
+Download submissions, files and account records in open, documented formats. Account export is available on every plan, including Free. The options below explain which records and plans each export covers.
+
+## Formats
+
+Every export uses an open standard that any spreadsheet, database or script can read:
+
+- **JSON** (RFC 8259): the full account export, the workspace archive, per-form exports and every REST API response. Use JSON to keep structured values as structured data. Fields marked as sensitive are masked in the structured data exports.
+- **CSV** (RFC 4180, UTF-8): per-form exports, one row per submission and one column per field. Structured answers lose their shape: a list of values becomes comma-separated text and a nested object shows as \[object Object\]; use JSON for those. A cell that starts with =, +, - or @ gets a leading apostrophe so spreadsheets do not run it as a formula. In CSV and XLSX, a field named like one of the built-in columns (created\_at, status, spam\_score, lead\_score, routing\_category, recipient, workflow\_status) takes that column's place; JSON keeps answers and submission details apart.
+- **XLSX** (Office Open XML, ISO/IEC 29500): per-form exports that open in Excel, LibreOffice and Numbers. A spreadsheet cell holds at most 32,767 characters, so longer answers are cut; use JSON for complete text.
+- **ZIP**: the files people uploaded through a form. Files in fields marked as sensitive are included as they are, since the archive is the way to get them out.
+
+## Account export (JSON)
+
+In the dashboard, open **Account** and choose **Export your data**. You get one JSON file with your records and those of the organizations you belong to:
+
+your profile, your organizations and your role in each; every form in those organizations (name, notification address, status); their submissions (live, test, archived and trashed, without a marker saying which) with answers, answer history, consent text, AI fields, lead status and replies; file metadata; your hosted pages (drafts, published versions, brands and domains); API key metadata; usage per month; subscription status; DPA acceptances; and the audit log of your own actions. Not part of this file, nor of the other exports: a form's settings; the tags, assignees and internal notes on submissions; and the traffic details stored with each submission (UTM tags, referrer, page address and fill-in time). When session recordings are switched on for your account, the Account page has a separate download for them.
+
+Secrets are never part of an export: no password hashes, API key hashes, webhook or Turnstile secrets, or storage keys. Fields you have marked as sensitive stay masked. Each export is recorded in your audit log.
+
+One file holds up to 50,000 of your most recent submissions. If the export reaches this limit and leaves out older submissions, it contains `submissionsTruncated: true`. The export excludes submissions stored over your plan allowance, including spam stored over its allowance, and reports their count in `overLimitSubmissions`. Releasing them counts against your allowance and runs their notifications and integrations. To request those submissions without releasing them, contact privacy@formward.eu under the Data Processing Agreement.
+
+## Workspace ZIP
+
+A workspace owner can open **Team** in the dashboard and choose **Download workspace ZIP**. The archive covers the selected workspace. It includes a manifest and README, workspace settings and membership, forms and pages with their revision history, workflows, reusable templates, integration metadata, scheduled export settings and workspace audit history.
+
+Each form has matching numbered CSV and JSON files. The archive includes live and test submissions, records in Archive and Trash, and eligible uploaded files and page assets. Keep the ZIP private because it can contain personal data.
+
+The ZIP leaves out application credentials, storage keys, protected content and files unavailable for download. For submissions held at the plan limit, it includes identifiers, status and timestamps. Read the manifest for the complete list of exclusions. Formward records the export in the workspace audit log.
+
+## Per-form exports (CSV, XLSX, JSON)
+
+On Free, only workspace owners can download a basic CSV. The file includes up to 50 live submissions that reached this form’s Inbox in the last 30 days, newest first. Released submissions count from their release date and show the original submission time. Sensitive fields are masked. Filters do not apply. This download excludes held submissions, tests and attachments. Full exports are available from the Personal plan. From a form's submissions list, **Export** downloads a CSV that follows the folder, search and lead stage you have chosen (other list filters are not applied), test submissions included when you are viewing them. The form's **Exports** tab lets you choose CSV, Excel or JSON of the live submissions, narrowed by folder and period. Trash is only included when you export the Trash folder from the submissions list, and held-back submissions are never included. Per-form files carry the answers and submission details, not consent evidence, signature evidence (the signature itself is an answer and is included), answer history or replies, and they leave out fields whose names start with an underscore, such as \_replyto. The account export includes these details. Each full export holds up to 50,000 submissions.
+
+## Uploaded files (ZIP)
+
+On forms that accept file uploads, the Exports tab downloads a form's files as one ZIP archive, narrowed by folder and period, with a separate choice for test submissions. Each file name is prefixed with its submission (or a field you pick) and made safe for archives, so names can differ from the originals. Files in Trash, files of submissions held at the plan limit and files still being scanned are left out, and files the virus scan removed are gone for good.
+
+## Scheduled exports
+
+On the Business plan, schedule a daily, weekly or monthly export in CSV, JSON or XLSX. Choose a verified email address or **Object store (EU)**, where you can set an optional path prefix. Formward configures the bucket and credentials. Each run exports up to 10,000 submissions and uses a saved position to pick up new rows. It excludes test, trashed, spam and plan-locked submissions. In CSV and XLSX, the submission's own values take precedence over fields named id, status or createdAt, and fields starting with an underscore are left out. Choose JSON to keep those answers. Each email contains a download link valid for 7 days, with no attachment. Recipients use a one-time code sent to the verified address. No Formward account is needed. Only submissions still available at download time are included.
+
+## REST API
+
+`GET /api/v1/forms/{formId}/submissions` returns the public fields of live submissions as JSON (meant for integrations, not as a full backup), up to 100 per page; pass the `nextBefore` value of one response as `before` to get the next page, until it is empty. Trashed submissions are included only with `include_trashed=true`; test and held-back submissions are not returned. The API is described in OpenAPI 3.1 at `/api/v1/openapi.json` and is available from the Professional plan.
+
+[REST API reference →](https://formward.eu/docs/api)
+
+## Leaving Formward
+
+Before deleting your account from the Account page, check that you have downloaded the submissions and files you want to keep. If you need help with an export, contact support@formward.eu before deleting the account.
+
+## Related articles
+
+- [Export Form Submissions to Excel Without Garbled Text](https://formward.eu/blog/export-form-submissions-to-excel)
+
+[View this page on Formward](https://formward.eu/docs/export)

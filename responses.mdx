@@ -1,0 +1,53 @@
+---
+title: "Responses & redirects"
+description: "Every status code the Formward submission endpoint returns (200, 302, 402, 403, 413, 422, 429, 500), redirect precedence and the honeypot reply."
+---
+
+The Formward endpoint (`POST /f/:formId`) returns `200` for an accepted AJAX submission, `302` for an accepted classic form POST, and `400`, `402`, `403`, `404`, `413`, `415`, `422` or `429` for request errors, and `500` when processing fails on our side. The response format depends on whether the request was sent in [AJAX mode](https://formward.eu/docs/ajax).
+
+## Status codes
+
+| Code | Meaning | Body (AJAX) |
+| --- | --- | --- |
+| 200 | Submission accepted (AJAX mode only) | &#123; ok: true, id: "..." &#125; |
+| 302 | Submission accepted (classic form POST) - browser is redirected | - |
+| 400 | Malformed request body (a JSON body that is not an object), too many files, or a multipart upload sent to a server with uploads unavailable | &#123; ok: false, error: "invalid request body" &#125; &#123; ok: false, error: "too many files" &#125; &#123; ok: false, error: "uploads not supported" &#125; |
+| 403 | Blocked origin, failed Turnstile check or uploads disabled on the form | &#123; ok: false, error: "origin not allowed" &#125; &#123; ok: false, error: "captcha failed" &#125; &#123; ok: false, error: "file uploads are disabled for this form" &#125; &#123; ok: false, error: "file uploads are unavailable on this plan", upgrade: true &#125; |
+| 404 | Form ID not found, or form is inactive | &#123; ok: false, error: "form not found" &#125; |
+| 402 | Account over its allowance and its Over limit folder is full | &#123; ok: false, error: "submission limit reached", upgrade: true &#125; |
+| 413 | A file exceeds the per-file size limit, the request exceeds the total upload size limit, or the request body is too large | &#123; ok: false, error: "file too large" &#125; &#123; ok: false, error: "upload too large" &#125; &#123; ok: false, error: "submission too large" &#125; |
+| 415 | An uploaded file's MIME type is not in the allowed list | &#123; ok: false, error: "file type not allowed: &lt;mime&gt;" &#125; |
+| 422 | Validation failed: required consent missing, a required field empty, too many fields, a field over its length limit, a field rule not met, or a file over the field's size limit | &#123; ok: false, error: "consent\_required" \| "too\_many\_fields" \| "field\_too\_long" \| "field\_invalid" \| "file\_too\_large" \| "file\_type\_not\_allowed", field?, code? &#125; |
+| 429 | Per-IP + per-form rate limit exceeded (includes a `Retry-After` header) | &#123; ok: false, error: "rate limit" &#125; |
+| 500 | Processing failed on our side. If the failure happened before the submission was stored, nothing was kept and you can retry. If the submission was stored but could not be queued, it is kept and the worker picks it up on its next sweep, so a retry creates a second submission and counts against the quota again. When in doubt, check the dashboard before re-sending; the status page shows whether a component is down | &#123; ok: false, error: "internal error" &#125; |
+
+Upload-related codes (`400`, `413`, `415`) and the captcha/uploads `403` variants only occur on forms that accept files or have Turnstile enabled. See [File uploads](https://formward.eu/docs/file-uploads) for the size and type limits that produce them. In classic (non-AJAX) mode these errors render a minimal HTML error page instead of the JSON body shown above.
+
+On success, the AJAX body also includes a `files` count, e.g. `{ ok: true, id: "...", files: 2 }` for a submission with two stored attachments.
+
+## Redirect precedence
+
+For classic (non-AJAX) form posts, the redirect target is resolved in this order:
+
+1. **`_redirect` field** in the POST body. Must be a relative path or an absolute URL whose origin is in your form's allowed-origins list. Invalid values are silently ignored.
+2. **Formward redirect URL**: the URL configured in your form settings in the dashboard.
+3. **Default**: `/thanks` on the ingestion server, a short thank-you page in the visitor's language with a link back to your site (JSON `{ ok: true }` only when the request asks for `application/json`). Set a redirect URL in the form settings, or submit with AJAX and show your own message, to keep visitors on your own site instead.
+
+In AJAX mode the `_redirect` field is ignored. The client handles navigation itself after receiving the JSON response.
+
+## Honeypot submissions
+
+Submissions where the `_gotcha` honeypot field is non-empty are treated as spam. To avoid giving bots a signal they can adapt to, the server responds the same way it does for an accepted submission: a **200** with a success-shaped JSON body `{ ok: true, files: 0 }` in AJAX mode, or a **302** redirect (or the HTML thanks page) in classic mode. The outcome is indistinguishable from acceptance, so do not rely on the response alone to confirm a submission was stored. Behind the scenes the submission is recorded with `status: spam`, and it does not trigger a notification email or consume your monthly quota.
+
+The same indistinguishable-success behaviour applies to senders matched by a form's block list: they receive a success response and are silently stored as spam without consuming quota.
+
+## Plan limit (402)
+
+`402`: the account is over its allowance and its Over limit folder is full. The folder holds as many submissions as the monthly allowance, at least 100, counted across all forms of the account. Until a release or a deletion makes room, new submissions get `402`. While the folder has room, a submission over the allowance (on Professional and Business, over the buffer as well) gets the usual success response and is stored without being processed. The body includes `upgrade: true`. Spam and rate-limited requests are gated earlier in the pipeline and do not consume quota.
+
+## Related articles
+
+- [Debug a Contact Form Without Sharing a HAR File](https://formward.eu/blog/debug-contact-form-without-sharing-har)
+- [Astro Contact Form Not Submitting? Debug in DevTools](https://formward.eu/blog/astro-contact-form-not-submitting)
+
+[View this page on Formward](https://formward.eu/docs/responses)

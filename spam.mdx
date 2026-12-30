@@ -1,0 +1,97 @@
+---
+title: "Spam filtering"
+description: "How Formward's layered spam protection works: honeypot, rate limiting, origin allowlist, and AI scoring."
+---
+
+Formward applies several independent layers of spam protection. They run in order, and a submission stopped by an early layer does not proceed to later ones.
+
+## Layer 1: Origin allowlist
+
+Before inspecting the submission body at all, Formward checks the request `Origin` header against the **allowed origins** list you configure per form. If the list is non-empty and the origin is not on it, the request is rejected with `403` immediately.
+
+If the allowed-origins list is *empty*, any origin is accepted. That is useful during development, but not recommended for production forms.
+
+## Layer 2: Per-IP + per-form rate limiting
+
+After the origin check, Formward counts recent submissions from the same hashed IP address to the same form within a rolling time window. If the count meets or exceeds the configured limit, the request is rejected with `429 Too Many Requests`.
+
+Rate limiting is applied before any submission is persisted to the database, so a flooding bot cannot fill your submissions table even while triggering the honeypot.
+
+## Layer 3: Honeypot (`_gotcha`)
+
+If the rate limit passes, Formward checks the `_gotcha` field. If it is non-empty (i.e. a bot filled it in), the submission is stored with `status: spam` and a success response is returned, giving the bot no signal that it was caught. The submission never reaches the notification email and does not count against your monthly quota.
+
+See [Special fields](https://formward.eu/docs/fields) for how to add the honeypot to your form.
+
+## Layer 4: AI spam scoring (Professional and Business)
+
+On Professional and Business plans, submissions that pass the three layers above are enriched by the AI worker. The AI assigns a spam score from 0 to 100 and an `isSpam` boolean. If `isSpam` is `true` or the score is 80 or above, the submission is marked as spam and no notification email is sent. The submission remains visible in your dashboard with its spam verdict so you can review edge cases.
+
+AI spam scoring is not available on the Free and Personal plans. Their submissions are never sent to the AI provider.
+
+## Layer 5: Cloudflare Turnstile (optional)
+
+Turnstile is a free, privacy-friendly CAPTCHA alternative from Cloudflare. Unlike Google reCAPTCHA it does not track your visitors across the web, and it is invisible or near-invisible for real users while stopping bots effectively.
+
+To enable it:
+
+1. Go to your form's **Settings**, enable **Bot protection (Turnstile)**, and paste your Cloudflare Turnstile **secret key**. You get both keys for free at [dash.cloudflare.com → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile).
+2. Add the Turnstile widget to your form HTML using your **site key**:
+
+```html
+<!-- 1. Load the Turnstile script once, e.g. in <head> -->
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
+<!-- 2. Place the widget inside your <form> -->
+<form action="https://forms.formward.eu/f/YOUR_FORM_ID" method="POST" accept-charset="UTF-8">
+  <!-- ...your fields... -->
+
+  <div class="cf-turnstile" data-sitekey="YOUR_SITEKEY"></div>
+
+  <button type="submit">Send</button>
+</form>
+```
+
+Note: Cloudflare rotates the Turnstile script continuously and does not publish a stable SRI hash for it. Adding `integrity=` would break the widget on every update. The security guarantee is server-side: Formward verifies the token directly with Cloudflare's API, so a tampered or absent widget response is rejected regardless of what runs in the browser.
+
+When the widget is rendered it automatically appends a hidden `cf-turnstile-response` field to the POST body. Formward verifies this token with Cloudflare's API server-side. If the token is missing or invalid the submission is rejected with `403 Forbidden` before any data is stored. Most real visitors pass without noticing anything, but what they see depends on the widget mode you choose in Cloudflare: managed mode is usually invisible and sometimes shows a quick checkbox, and a visible challenge is possible for traffic Cloudflare finds suspicious.
+
+Turnstile is available on all plans. When disabled (the default), no token is required and the field is ignored if present.
+
+## Layer 6: Formward captcha (optional)
+
+Formward's own captcha is a proof-of-work check: the visitor's browser does a short burst of computing work before the form is sent. The script, the WebAssembly and the check are all served by Formward from forms.formward.eu, so no request goes to a third party. The widget sets no cookies and stores nothing in the browser, and there is no image puzzle. No account or keys are needed.
+
+To enable it, go to your form's **Settings**, open **Spam** and switch on **Bot protection (Formward captcha)**. Hosted forms, Pages and the Formbutton embed show the widget by themselves. On your own HTML form, add these two lines inside the form and switch the setting on at the same time: until both are in place, posts from that form fail. Once the setting is on, every submission without a valid token is rejected with a 403 and nothing is stored:
+
+```html
+<form action="https://forms.formward.eu/f/YOUR_FORM_ID" method="POST" accept-charset="UTF-8">
+  <!-- ...your fields... -->
+
+  <script src="https://forms.formward.eu/cap/widget.js" async></script>
+  <cap-widget required data-cap-api-endpoint="https://forms.formward.eu/cap/YOUR_FORM_ID/"></cap-widget>
+
+  <button type="submit">Send</button>
+</form>
+```
+
+The widget adds a hidden `cap-token` field, so rename any field of your own with that name. Each token works once, for that form only, and expires. On your own form the visitor ticks the box before sending; hosted forms, Pages and Formbutton start the check when the form is sent. The form needs JavaScript to send. If your site sends a Content-Security-Policy, allow `https://forms.formward.eu` in script-src and connect-src, `'wasm-unsafe-eval'` in script-src and `blob:` in worker-src, and if it restricts inline styles, set `window.CAP_CSS_NONCE` to your style nonce before the widget script loads.
+
+To keep the check from being flooded, challenge requests are rate limited per address in memory; that count is never written to disk, and stored tokens hold no IP address. The captcha is available on all plans and is off by default.
+
+## IP address privacy
+
+Formward never stores raw IP addresses. On receipt the IP is immediately pseudonymised with a keyed HMAC-SHA-256 - a secret server-side salt, truncated to 32 hex characters - and only that value is written to the database. The key matters: a plain hash of an IP address is reversible by brute force, because there are few enough addresses to try them all. A keyed HMAC is not, without the salt. It still enables rate limiting and abuse detection across requests. Raw IP addresses are never written to disk or logs.
+
+## Summary
+
+| Layer | Mechanism | Plans |
+| --- | --- | --- |
+| 1 | Origin allowlist - 403 if origin not permitted | All plans |
+| 2 | Per-IP + per-form rate limit - 429 on excess | All plans |
+| 3 | Honeypot (`_gotcha`) - silent spam mark, success response to client | All plans |
+| 4 | AI spam score ≥ 80 - marked spam, no email | Professional and Business |
+| 5 | Turnstile token (if enabled) - 403 without a valid token | All plans |
+| 6 | Formward captcha token (if enabled) - 403 without a valid token | All plans |
+
+[View this page on Formward](https://formward.eu/docs/spam)

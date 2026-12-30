@@ -1,0 +1,49 @@
+{
+  "$schema": "https://context7.com/schema/docs7.json",
+  "name": "Formward",
+  "colors": {
+    "primary": "#DF5844",
+    "dark": "#F57965"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Getting started",
+        "pages": [
+          "index",
+          "hosted-forms",
+          "fields",
+          "file-uploads",
+          "formbutton",
+          "assets",
+          "migrate"
+        ]
+      },
+      {
+        "group": "Handling submissions",
+        "pages": [
+          "ajax",
+          "responses",
+          "spam",
+          "webhooks",
+          "export"
+        ]
+      },
+      {
+        "group": "API reference",
+        "pages": [
+          "api",
+          "ingest",
+          "openapi"
+        ]
+      },
+      {
+        "group": "AI and automation",
+        "pages": [
+          "agents",
+          "ai"
+        ]
+      }
+    ]
+  }
+}
