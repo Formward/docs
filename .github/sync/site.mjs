@@ -5,24 +5,39 @@ export const origin = 'https://formward.eu'
 export const root = new URL('../../', import.meta.url)
 export const pagePath = slug => slug === 'index' ? '/docs' : '/docs/' + slug
 
-export function pageList(config) {
-  const pages = config.navigation.groups.flatMap(group => group.pages)
-  if (!pages.includes('index') || new Set(pages).size !== pages.length ||
-      pages.some(p => typeof p !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(p))) {
+const validSlug = slug => typeof slug === 'string' && slug.length <= 64 &&
+  /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(slug) &&
+  !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|readme|constructor)$/.test(slug)
+
+// Bound both the crawl and the set of writable filenames. No path components.
+export function checkedSlugs(slugs, required = ['index']) {
+  if (slugs.length > 200 || new Set(slugs).size !== slugs.length ||
+      required.some(slug => !slugs.includes(slug)) || !slugs.every(validSlug)) {
     throw new Error('Review the list of public documentation pages')
   }
-  return pages
+  return slugs
 }
 
-export const pages = pageList(JSON.parse(readFileSync(new URL('docs.json', root), 'utf8')))
+export const pageList = config => checkedSlugs(config.navigation.groups.flatMap(group => group.pages))
+export const config = JSON.parse(readFileSync(new URL('docs.json', root), 'utf8'))
+export const pages = pageList(config)
 export const paths = pages.map(pagePath).sort()
+
+export function fromMenu(links) {
+  const slugs = links.map(path => {
+    const slug = path === '/docs' ? 'index' : path.slice('/docs/'.length)
+    if (pagePath(slug) !== path) throw new Error('Noncanonical guide path')
+    return slug
+  })
+  return checkedSlugs(slugs, pages)
+}
+
 const markerPath = '/api/docs-release'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 
-// No URLs from page content, environment variables, or workflow inputs.
+// Only fetch reconstructed paths on the fixed public origin.
 async function download(path, get) {
   const marker = path === markerPath
-  if (!marker && !paths.includes(path)) throw new Error('Unexpected public path')
   const response = await get(origin + path, {
     redirect: 'error', credentials: 'omit', cache: 'no-store',
     headers: { Accept: marker ? 'text/plain' : 'text/html', 'Accept-Language': 'en' },
@@ -45,8 +60,8 @@ async function download(path, get) {
   return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
 }
 
-export const articleHtml = (slug, get = fetch) => {
-  if (!pages.includes(slug)) throw new Error('Unknown page')
+export const articleHtml = (slug, get = fetch, menu = pages) => {
+  if (!validSlug(slug) || !menu.includes(slug)) throw new Error('Unknown page')
   return download(pagePath(slug), get)
 }
 

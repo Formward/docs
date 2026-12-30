@@ -32,11 +32,19 @@ function rejectSensitive(text) {
   }
 }
 
+function plainText(node) {
+  return node.value ?? node.children?.map(plainText).join('') ?? ''
+}
+
 // Only ordinary Markdown, including inert fenced examples. Never evaluate MDX.
 function safeMarkdown(node) {
   if (!markdown.has(node.type)) throw new Error('Unexpected markup')
   // Markdown escapes and character references can conceal token prefixes.
   if (typeof node.value === 'string') rejectSensitive(node.value)
+  if (['paragraph', 'heading', 'tableCell'].includes(node.type)) {
+    // Adjacent punctuation can make emphasis delimiters literal in Markdown.
+    rejectSensitive(plainText(node).replaceAll('*', ''))
+  }
   if (node.type === 'link') publicLink(node.url)
   if (node.type === 'code' && (!exampleLanguages.has(node.lang) || node.meta)) throw new Error('Review code block')
   node.children?.forEach(safeMarkdown)
