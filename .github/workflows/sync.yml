@@ -1,0 +1,118 @@
+name: Sync public documentation
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish changed pages from the verified release
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/**'
+      - 'docs.json'
+      - '*.mdx'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      key: ${{ steps.check.outputs.key }}
+      snapshot: ${{ steps.snapshot.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check for a verified release
+        id: check
+        if: github.event_name == 'schedule' || inputs.publish
+        run: |
+          release=$(node .github/sync/site.mjs)
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "key=verified-$GITHUB_SHA-$release" >> "$GITHUB_OUTPUT"
+      - name: Skip releases that have already synced
+        if: github.event_name == 'schedule' && steps.check.outputs.release != ''
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs.json
+          key: ${{ steps.check.outputs.key }}
+          lookup-only: true
+      - id: plan
+        run: |
+          echo "run=${{ steps.check.outcome == 'skipped' || (steps.check.outputs.release != '' && steps.seen.outputs.cache-hit != 'true') }}" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.plan.outputs.run == 'true'
+        with:
+          version: 10.28.2
+      - name: Test the converter and check all published pages
+        if: steps.plan.outputs.run == 'true'
+        working-directory: .github/sync
+        env:
+          RELEASE: ${{ steps.check.outputs.release }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm test
+          if [[ -z "$RELEASE" ]]; then
+            node sync.mjs --check
+          else
+            node sync.mjs
+            mv snapshot.json "$RUNNER_TEMP/snapshot.json"
+          fi
+      - name: Pass only validated documentation to the publisher
+        id: snapshot
+        if: steps.plan.outputs.run == 'true' && steps.check.outputs.release != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-docs
+          path: ${{ runner.temp }}/snapshot.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: collect
+    if: >-
+      github.repository == 'Formward/docs' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)) &&
+      needs.collect.outputs.snapshot != '' && needs.collect.outputs.release != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: public-docs
+          path: ${{ runner.temp }}/public-docs
+      - name: Commit only changed MDX files in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.collect.outputs.release }}
+        run: node .github/sync/publish.mjs
+      - name: Remember this successful release
+        if: github.event_name == 'schedule'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs.json
+          key: ${{ needs.collect.outputs.key }}
